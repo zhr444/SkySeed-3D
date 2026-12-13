@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AeroVoxel — 3D Procedural World, Jet &amp; Voxel Builder</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Bar -->
+  <header id="top-bar" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8]"></div>
+      <div>
+        <div class="text-sm font-semibold tracking-tight leading-none">AeroVoxel</div>
+        <div id="biome-badge" class="text-[11px] text-slate-400 mt-0.5">Биом: Земля</div>
+      </div>
+      <div class="h-5 w-px bg-slate-700/70 mx-1 hidden md:block"></div>
+      <div class="hidden md:flex items-center gap-3 text-xs text-slate-300">
+        <span>💎 <strong id="crystal-count" class="text-amber-300">0 / 30</strong></span>
+        <span>⭕ <strong id="ring-score" class="text-cyan-300">0</strong></span>
+        <span id="time-readout" class="text-sky-300">12:00</span>
+      </div>
+    </div>
+
+    <!-- Mode Switcher & Utility Buttons -->
+    <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <div class="glass rounded-xl p-1 flex items-center gap-1">
+        <button data-mode="fly" class="mode-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-sky-500/30 text-sky-200 border border-sky-400/50">
+          🛸 <span data-i18n="modeFly">Камера</span>
+        </button>
+        <button data-mode="explore" class="mode-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800/70 border border-transparent">
+          🏃 <span data-i18n="modeExplore">Игрок</span>
+        </button>
+        <button data-mode="jet" class="mode-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800/70 border border-transparent">
+          ✈️ <span data-i18n="modeJet">Истребитель</span>
+        </button>
+      </div>
+
+      <!-- macOS 27 Language Switcher -->
+      <div class="relative" id="lang-switcher-wrap">
+        <button id="btn-lang-toggle" class="macos-glass-btn rounded-full px-3 py-1.5 text-xs font-medium text-white flex items-center gap-1.5 transition active:scale-95">
+          <span id="lang-current-flag">🇷🇺</span>
+          <span id="lang-current-code">RU</span>
+          <span class="text-[10px] opacity-75">▾</span>
+        </button>
+        <div id="lang-dropdown" class="hidden macos-glass-menu absolute right-0 mt-2 w-56 rounded-2xl p-1.5 z-50">
+          <div id="lang-options-list" class="flex flex-col gap-0.5 max-h-80 overflow-y-auto hud-scroll"></div>
+        </div>
+      </div>
+
+      <button id="btn-sound" class="glass rounded-xl px-3 py-2 text-xs font-medium hover:bg-slate-800/80 transition" title="Звук">
+        🔊
+      </button>
+      <button id="btn-toggle-panel" class="glass rounded-xl px-3 py-2 text-xs font-medium hover:bg-slate-800/80 transition">
+        ⚙️ <span data-i18n="btnWorld">Мир</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Compact Stats Pill -->
+  <div id="mobile-stats" class="fixed top-16 left-3 z-20 md:hidden glass rounded-lg px-2.5 py-1 text-[11px] text-slate-300 flex items-center gap-2.5 pointer-events-none">
+    <span>💎 <strong id="crystal-count-sm" class="text-amber-300">0/30</strong></span>
+    <span>⭕ <strong id="ring-score-sm" class="text-cyan-300">0</strong></span>
+    <span id="time-readout-sm" class="text-sky-300">12:00</span>
+  </div>
+
+  <!-- Jet HUD Speed / Rings Indicator -->
+  <div id="jet-hud" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-20 glass rounded-xl px-4 py-1.5 text-xs text-cyan-200 flex items-center gap-4 pointer-events-none">
+    <span>⚡ <span data-i18n="jetSpeed">Скорость</span>: <strong id="jet-speed-val">56</strong></span>
+    <span>🎯 <span data-i18n="jetRing">Кольцо</span>: <strong id="jet-ring-idx">1 / 15</strong></span>
+  </div>
+
+  <!-- Settings Side Panel -->
+  <aside id="control-panel" class="hidden fixed top-16 right-3 z-20 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-6rem)] glass rounded-2xl p-4 overflow-y-auto hud-scroll transition-all duration-200">
+    <div class="flex items-center justify-between mb-3">
+      <h2 data-i18n="panelTitle" class="text-xs font-semibold uppercase tracking-wider text-slate-300">Генератор мира</h2>
+      <button id="btn-close-panel" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
+    </div>
+
+    <!-- Seed -->
+    <div class="mb-3.5">
+      <label data-i18n="seedLabel" class="block text-[11px] text-slate-400 mb-1">Сид (Seed)</label>
+      <div class="flex gap-1.5">
+        <input id="input-seed" type="text" value="zhr444" maxlength="24"
+          class="w-full bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400" />
+        <button id="btn-random-seed" class="bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-300 rounded-lg px-2.5 py-1.5 text-xs font-medium transition" title="Случайный сид">
+          🎲
+        </button>
+      </div>
+    </div>
+
+    <!-- Biome Presets -->
+    <div class="mb-3.5">
+      <label data-i18n="biomeLabel" class="block text-[11px] text-slate-400 mb-1.5">Биом</label>
+      <div class="grid grid-cols-2 gap-1.5" id="biome-buttons">
+        <button data-biome="earth" class="biome-btn px-2 py-1.5 rounded-lg text-xs font-medium border transition bg-sky-500/25 border-sky-400/60 text-sky-200">🌿 <span data-i18n="biome_earth">Земля</span></button>
+        <button data-biome="alpine" class="biome-btn px-2 py-1.5 rounded-lg text-xs font-medium border transition bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800">🏔️ <span data-i18n="biome_alpine">Альпы</span></button>
+        <button data-biome="archipelago" class="biome-btn px-2 py-1.5 rounded-lg text-xs font-medium border transition bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800">🏝️ <span data-i18n="biome_archipelago">Острова</span></button>
+        <button data-biome="neon" class="biome-btn px-2 py-1.5 rounded-lg text-xs font-medium border transition bg-slate-800/60 border-slate-700/70 text-slate-300 hover:bg-slate-800">⚡ <span data-i18n="biome_neon">Кибер-мир</span></button>
+      </div>
+    </div>
+
+    <!-- Sliders -->
+    <div class="space-y-3 mb-4">
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span data-i18n="lblHeight" class="text-slate-400">Высота гор</span>
+          <span id="val-height" class="text-slate-200 font-medium">22</span>
+        </div>
+        <input id="slider-height" type="range" min="8" max="42" step="1" value="22" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span data-i18n="lblWater" class="text-slate-400">Уровень воды</span>
+          <span id="val-water" class="text-slate-200 font-medium">0.0</span>
+        </div>
+        <input id="slider-water" type="range" min="-6" max="8" step="0.5" value="0" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span data-i18n="lblScale" class="text-slate-400">Масштаб рельефа</span>
+          <span id="val-scale" class="text-slate-200 font-medium">34</span>
+        </div>
+        <input id="slider-scale" type="range" min="16" max="60" step="1" value="34" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span data-i18n="lblTrees" class="text-slate-400">Плотность леса</span>
+          <span id="val-trees" class="text-slate-200 font-medium">65%</span>
+        </div>
+        <input id="slider-trees" type="range" min="0" max="100" step="5" value="65" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span data-i18n="lblTime" class="text-slate-400">Время суток</span>
+          <label class="flex items-center gap-1.5 text-[11px] text-sky-300 cursor-pointer">
+            <input id="chk-autocycle" type="checkbox" checked class="accent-sky-400 rounded" />
+            <span data-i18n="lblAuto">Авто</span>
+          </label>
+        </div>
+        <input id="slider-time" type="range" min="0" max="24" step="0.1" value="12" />
+      </div>
+    </div>
+
+    <div class="flex gap-1.5 mb-3">
+      <button id="btn-regenerate" class="flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition shadow-lg shadow-sky-500/20">
+        ⚡ <span data-i18n="btnNewWorld">Новый мир</span>
+      </button>
+      <button id="btn-clear-blocks" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/30 border border-slate-700 text-slate-300 text-xs transition" title="Удалить все поставленные блоки">
+        🗑️
+      </button>
+    </div>
+
+    <div class="pt-3 border-t border-slate-700/60 text-[11px] text-slate-400 leading-relaxed">
+      <div data-i18n="ctrlTitle" class="font-medium text-slate-300 mb-0.5">Управление:</div>
+      <div data-i18n="ctrlMouse">• Мышь / палец: поворот / курс</div>
+      <div data-i18n="ctrlMove">• WASD / Стрелки: движение</div>
+      <div data-i18n="ctrlPlace">• Клик по земле: поставить блок</div>
+      <div data-i18n="ctrlBreak">• ПКМ / ⛏️: сломать блок</div>
+    </div>
+  </aside>
+
+  <!-- Minecraft-style Block Hotbar (visible in Fly & Explore modes) -->
+  <div id="build-hotbar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass rounded-2xl p-1.5 flex items-center gap-1 pointer-events-auto">
+    <button data-block="0" class="hotbar-btn w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border transition bg-sky-500/30 border-sky-400/70" title="Трава (1)">
+      <span class="w-4 h-4 rounded-sm bg-emerald-500 border border-emerald-300/60"></span>
+      <span class="text-[9px] text-slate-300 mt-0.5">1</span>
+    </button>
+    <button data-block="1" class="hotbar-btn w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border border-transparent hover:bg-slate-800/70 transition" title="Дерево (2)">
+      <span class="w-4 h-4 rounded-sm bg-amber-700 border border-amber-500/60"></span>
+      <span class="text-[9px] text-slate-300 mt-0.5">2</span>
+    </button>
+    <button data-block="2" class="hotbar-btn w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border border-transparent hover:bg-slate-800/70 transition" title="Камень (3)">
+      <span class="w-4 h-4 rounded-sm bg-slate-500 border border-slate-300/60"></span>
+      <span class="text-[9px] text-slate-300 mt-0.5">3</span>
+    </button>
+    <button data-block="3" class="hotbar-btn w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border border-transparent hover:bg-slate-800/70 transition" title="Золото (4)">
+      <span class="w-4 h-4 rounded-sm bg-amber-400 border border-yellow-200/70"></span>
+      <span class="text-[9px] text-slate-300 mt-0.5">4</span>
+    </button>
+    <button data-block="4" class="hotbar-btn w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border border-transparent hover:bg-slate-800/70 transition" title="Неон (5)">
+      <span class="w-4 h-4 rounded-sm bg-cyan-400 border border-cyan-200 shadow-[0_0_8px_#22d3ee]"></span>
+      <span class="text-[9px] text-slate-300 mt-0.5">5</span>
+    </button>
+    <div class="w-px h-7 bg-slate-700/80 mx-0.5"></div>
+    <button id="btn-break-tool" class="w-10 h-10 rounded-xl flex flex-col items-center justify-center text-sm border border-transparent hover:bg-rose-500/20 transition" title="Ломать блоки (B / ПКМ)">
+      <span>⛏️</span>
+      <span class="text-[9px] text-slate-300 leading-none">B</span>
+    </button>
+  </div>
+
+  <!-- On-screen Touch / Click Controls -->
+  <div id="touch-controls" class="fixed bottom-4 left-3 z-20 hidden sm:flex items-end gap-2 pointer-events-none">
+    <div class="grid grid-cols-3 gap-1 pointer-events-auto">
+      <div></div>
+      <button data-key="KeyW" class="dpad-btn glass w-9 h-9 rounded-xl flex items-center justify-center text-xs active:bg-sky-500/40">▲</button>
+      <div></div>
+      <button data-key="KeyA" class="dpad-btn glass w-9 h-9 rounded-xl flex items-center justify-center text-xs active:bg-sky-500/40">◀</button>
+      <button data-key="KeyS" class="dpad-btn glass w-9 h-9 rounded-xl flex items-center justify-center text-xs active:bg-sky-500/40">▼</button>
+      <button data-key="KeyD" class="dpad-btn glass w-9 h-9 rounded-xl flex items-center justify-center text-xs active:bg-sky-500/40">▶</button>
+    </div>
+    <button id="btn-jump" class="glass pointer-events-auto h-9 px-3 rounded-xl text-xs font-medium active:bg-sky-500/40 flex items-center gap-1">
+      ⬆️ <span id="jump-label">Вверх</span>
+    </button>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 glass rounded-xl px-4 py-2 text-xs font-medium text-amber-200 border-amber-400/40 opacity-0 -translate-y-2 transition-all duration-300 pointer-events-none">
+    ✨ Готово!
+  </div>
+
+    <script src="js/noise.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
